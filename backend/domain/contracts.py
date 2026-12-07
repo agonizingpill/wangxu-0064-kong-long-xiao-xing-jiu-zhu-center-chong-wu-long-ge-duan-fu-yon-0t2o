@@ -1,4 +1,5 @@
 """Inputs for vacant cage positions, dry load tests and clean stock tags."""
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -64,3 +65,19 @@ class ReleaseInput(Input):
     bin_tag: Key
     front_clips: int = Field(ge=1, le=4)
     back_clips: int = Field(ge=1, le=4)
+
+
+class HoldBoardInput(Input):
+    code: Key
+    divider: Key
+    arm: Literal["direct", "rinse"]
+
+
+class RetestInput(Input):
+    shift_code: Key
+    passed: bool
+    occurred_at: datetime | None = None
+
+
+class ShiftPlanInput(Input):
+    shift_code: Key

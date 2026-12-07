@@ -39,6 +39,12 @@ docker compose exec -T backend python -m scripts.seed_demo
 
 `.env.example` 含端口、数据库、JWT 和样例控制。初次可覆盖 `DEMO_ADMIN_PASSWORD`、`DEMO_OPERATOR_PASSWORD`、`DEMO_VIEWER_PASSWORD`。关闭样例用 `SEED_DEMO=false`。本机进入 `backend/` 安装依赖后设 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET`、`PROJECT_ID`，运行 `uvicorn main:app` 和 `python -m core.queue_worker`。
 
+## 暂扣加冲排班
+
+暂扣板按栏型抽签分为直接复测组和加冲再测组，每块只认抽签后第一次复测（按复测实际发生时刻排序，晚到补登的记录仍参与后班排水），没回测的留在原组。 `POST /hold-boards` 登记暂扣板及抽签组，`POST /hold-boards/{code}/retests` 记复测，`GET /hold-boards/{code}` 看单块明细。
+
+`GET /hold-rinse-forecast` 用 Newcombe-Wilson 区间估各栏型两组合格率差，乘当班可加冲暂扣数，给出加冲多救块数的点估和上下限。 `POST /rinse-shift-plans`（admin）按上限多救块数最高选定本班栏型并落库理由——上限同时奖励效果大和样本少，没摸清的栏型自然优先，每班只派一种栏型；`GET /rinse-shift-plans/{shift_code}` 回看。同班同一块板只派一次水，重试不重复派水。复测合格不改动既有复用签流程，原单照办。
+
 ## 模型
 
 用同栏型、同模拟固定负载的历史空笼试验估计 Box-Cox 幂变换，再对转换值拟合均值与样本标准差。至少 18 个有效点、两个保洁批次且数据非平坦。现场位移转换后给标准差位置与模型尾概率，同时检查演示绝对限。更换擦拭签条、重新测量或新增参考会使先前统计报告失效。入复用区还独立核对安装宽度、空置、夹件两侧对等和操作人。
@@ -63,10 +69,15 @@ docker compose exec -T backend python -m scripts.seed_demo
 │   │   ├── bench_loads.py        保存台架受载及隔件偏移观测
 │   │   ├── load_distribution.py  按笼型参考数据评估负载位移
 │   │   ├── bin_releases.py       核验复用证据和生成入区凭证
+│   │   ├── hold_boards.py        暂扣板抽签登记和复测记录
+│   │   ├── rinse_lift.py         合格率差区间估计和栏型选班
+│   │   ├── rinse_plans.py        当班暂扣统计和派水计划落库
+│   │   ├── rinse_routes.py       暂扣加冲排班 API 路由
 │   │   ├── tasks.py              为 worker 注册本项目的异步任务
 │   │   └── seed.py               准备业务演示数据
-│   ├── migrations/               按编号执行的 PostgreSQL 迁移，覆盖空笼与隔件库存、复用检测和物料放行
-│   │   └── 001_core.sql          创建账号、审计事件和任务队列表
+│   ├── migrations/               按编号执行的 PostgreSQL 迁移，覆盖空笼与隔件库存、复用检测、物料放行和暂扣加冲
+│   │   ├── 001_core.sql          创建账号、审计事件和任务队列表
+│   │   └── 040_rinse_hold_lottery.sql 暂扣抽签、复测记录和班次派水计划
 │   └── scripts/                  演示环境初始化命令
 │       └── seed_demo.py          初始化演示账号并导入业务样例
 ├── gateway/                      Nginx 网关配置
